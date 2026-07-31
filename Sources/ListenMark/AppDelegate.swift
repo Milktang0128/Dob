@@ -1425,6 +1425,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.model.selectedCompareID = nil
 
         if !action.needsLLM {
+            // Direct reading does not send context to a model, but retaining the
+            // accessible document text lets the reader continue after selection.
+            currentContext = contextText(for: text)
             currentContextUsed = false
             Speaker.shared.speak(text)
             finishResult(action: action, source: currentSource, original: text, response: nil,
@@ -1645,7 +1648,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         currentAction = action
         currentContextUsed = contextUsed
         panel.model.canCompare = action.needsLLM
-        panel.model.canContinueListening = contextUsed && continuationTextAfterSelection() != nil
+        panel.model.canContinueListening = continuationTextAfterSelection() != nil
         let entry = Entry(action: action.name, icon: action.icon, sourceApp: source,
                           sourceMetadata: sourceMetadata,
                           original: original, response: response, contextUsed: contextUsed,
@@ -2169,7 +2172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @discardableResult
     private func continueListeningFromContext() -> Bool {
-        guard currentContextUsed, let continuation = continuationTextAfterSelection() else { return false }
+        guard let continuation = continuationTextAfterSelection() else { return false }
         return Speaker.shared.continueSpeaking(continuation)
     }
 
