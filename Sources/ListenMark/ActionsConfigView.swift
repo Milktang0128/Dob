@@ -106,6 +106,14 @@ struct ActionsConfigView: View {
                     .background(Capsule().fill(Color.primary.opacity(0.08)))
                     .foregroundStyle(.tertiary)
             }
+            if def.id == "learn" {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .help(AppFlavor.text(
+                        "「学习」和其它技能不一样：选中文字后不会在悬浮面板出结果，而是打开一个独立窗口，带你走一遍显形→回译→复述→回流的四拍学习流程（回译需等待 48 小时冷却）。",
+                        "\"Learn\" behaves differently from every other action: it doesn't show a result in the floating panel — it opens a separate window and walks you through a four-beat cycle (draft → back-translate → recite → feed back). Back-translation unlocks after a 48-hour cooldown."))
+            }
             if def.needsLLM {
                 Text(providerLabel(for: def))
                     .font(.caption2)

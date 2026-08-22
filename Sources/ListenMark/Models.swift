@@ -56,6 +56,71 @@ struct Entry: Identifiable, Codable {
     var mastered: Bool?
 }
 
+/// 学习模式 — 回译-复述循环. `writing`: 选中自己写的中文, 显形阶段生成参考英译作为
+/// 金标准. `reading`: 选中读到的英文, 作者原文本身就是金标准, 显形阶段跳过生成.
+enum LearningDirection: String, Codable {
+    case writing
+    case reading
+}
+
+/// The stage a `LearningItem` is currently in. Advanced explicitly by
+/// `LearningStore`, not derived — keeps due-queries and persistence simple.
+enum LearningStage: String, Codable {
+    // 显形：draft your own translation, then (writing direction only) generate
+    // a reference and fill the gap list. Reading direction has no "waiting for
+    // generation" moment — the gold standard (author's original) exists from
+    // the start — so this single stage covers both without an artificial split.
+    case displayForm
+    case cooling             // 回译：冷却期，未到 48h
+    case backTranslating     // 回译：已到期，待用户回译+对勘
+    case reciting            // 复述：待做 4/3/2 计时复述
+    case feedback            // 回流：待记录写回内容
+    case done
+}
+
+struct LearningGap: Codable, Identifiable, Equatable {
+    enum Category: String, Codable, CaseIterable, Hashable {
+        case vocabulary, syntax, register
+
+        var label: String {
+            switch self {
+            case .vocabulary: return AppFlavor.text("词汇", "Vocabulary")
+            case .syntax: return AppFlavor.text("句法", "Syntax")
+            case .register: return AppFlavor.text("语域", "Register")
+            }
+        }
+    }
+    var id: UUID = UUID()
+    var category: Category
+    var note: String
+}
+
+/// One learning item working through the four-beat cycle (显形→回译→复述→回流).
+/// AI supplies infrastructure only — reference text, playback, timing, storage —
+/// never the noticing/judging the method depends on (no auto-generated gap
+/// lists, no auto-graded back-translation).
+struct LearningItem: Identifiable, Codable {
+    var id: UUID = UUID()
+    var createdAt: Date = Date()
+    var direction: LearningDirection
+    var sourceApp: String?
+    var originalText: String            // 母语原文（写作=中文，阅读=作者英文）
+    var userDraftTranslation: String?   // 显形：用户自己先译的版本
+    var goldStandardText: String?       // 回译/复述的对照目标
+    // 脚手架提示：一次调用取回最多 3 级递进提示（诊断→释义/骨架→局部线索），按需
+    // 逐级展示，绝不在用户开口要之前主动弹出。hintsRevealed 是展示到第几级。
+    var hintCategory: LearningGap.Category?
+    var hints: [String] = []
+    var hintsRevealed: Int = 0
+    var gaps: [LearningGap] = []        // 差距清单，UI 上限 3 条
+    var scheduledBackTranslationAt: Date?
+    var userBackTranslation: String?
+    var backTranslationNotes: String?   // 用户手写的两类偏差对勘笔记
+    var recitationRounds: Int = 0       // 已完成的复述轮数（0-3）
+    var feedbackNote: String?           // 回流：写回原文/笔记的内容
+    var stage: LearningStage = .displayForm
+}
+
 /// One turn in a multi-turn conversation (the 对话 skill and global follow-up).
 /// `languageIsEnglish` is captured when the turn is created so old turns keep
 /// rendering with the labels they were written in even if the UI language flips.

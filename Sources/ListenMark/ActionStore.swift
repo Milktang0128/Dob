@@ -129,7 +129,13 @@ final class ActionStore: ObservableObject {
                   prompt: optimizedPrompts["mnemonic"]!),
         ActionDef(id: "closeread", name: AppFlavor.text("精读", "Close Read"), icon: "character.book.closed",
                   enabled: false, isBuiltin: true, needsLLM: true,
-                  prompt: optimizedPrompts["closeread"]!)
+                  prompt: optimizedPrompts["closeread"]!),
+        // 学习: opens a standalone window driving the 回译-复述 four-beat cycle
+        // instead of the normal floating-panel result flow. `prompt:""` and
+        // `needsLLM: false` — perform() special-cases this id before either
+        // matters (mirrors "dialogue"). Off by default; opt in via 动作按钮.
+        ActionDef(id: "learn", name: AppFlavor.text("学习", "Learn"), icon: "graduationcap.fill",
+                  enabled: false, isBuiltin: true, needsLLM: false, prompt: "")
         ]
     }
 

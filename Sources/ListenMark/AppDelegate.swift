@@ -86,8 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var servicesWindow: NSWindow?
     private var actionsWindow: NSWindow?
     private var reviewWindow: NSWindow?
+    private var learningWindow: NSWindow?
     private var aboutWindow: NSWindow?
     private weak var reviewMenuItem: NSMenuItem?
+    private weak var learningMenuItem: NSMenuItem?
 
     private var currentText = ""
     private var currentContext = ""
@@ -571,6 +573,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         review.target = self
         menu.addItem(review)
         reviewMenuItem = review
+        let learn = NSMenuItem(title: AppFlavor.text("学习…", "Learn…"), action: #selector(openLearningMenuItem), keyEquivalent: "")
+        learn.target = self
+        menu.addItem(learn)
+        learningMenuItem = learn
         add(menu, AppFlavor.text("打开档案…", "Open Archive…"), #selector(openArchive))
         add(menu, AppFlavor.text("历史记录…", "History…"), #selector(openHistory))
         add(menu, AppFlavor.text("编辑技能…", "Edit Actions…"), #selector(openActions))
@@ -598,6 +604,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         let n = ArchiveStore.shared.dueCount
         reviewMenuItem?.title = n > 0 ? AppFlavor.text("今日回响（\(n)）…", "Review (\(n))…") : AppFlavor.text("今日回响…", "Review…")
+        let learnDue = LearningStore.shared.dueCount()
+        learningMenuItem?.title = learnDue > 0 ? AppFlavor.text("学习（\(learnDue)）…", "Learn (\(learnDue))…") : AppFlavor.text("学习…", "Learn…")
         restoreMenuItem?.isEnabled = preservedSession != nil
     }
 
@@ -1395,6 +1403,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             beginDialogueInput(action, remember: remember)
             return
         }
+        if action.id == "learn" {
+            beginLearning(action, remember: remember)
+            return
+        }
         let text = currentText
         guard !text.isEmpty else { return }
         if remember {
@@ -2030,6 +2042,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.model.phase = .dialogueInput(selectedText: currentText)
     }
 
+    /// 学习: unlike every other skill, this never touches the floating panel's
+    /// result flow — it creates a `LearningItem` from the selection and hands
+    /// off to the standalone 学习 window. Direction is free (CJK selection →
+    /// writing/中译英; otherwise → reading/英译中 mirror).
+    private func beginLearning(_ action: ActionDef, remember: Bool) {
+        let text = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if remember { Settings.lastActionID = action.id }
+        let direction: LearningDirection = text.containsCJK ? .writing : .reading
+        // Reading direction's gold standard is the author's own text — it
+        // exists from the start, no generation step needed (unlike writing
+        // direction, where goldStandardText stays nil until the panel
+        // generates a reference translation).
+        var item = LearningItem(direction: direction, sourceApp: currentSource, originalText: text)
+        if direction == .reading { item.goldStandardText = text }
+        LearningStore.shared.add(item)
+        closePanel()
+        openLearning(focusItemID: item.id)
+    }
+
     /// Empty instruction + Return cancels back to the toolbar. The prior operation
     /// (if any) already sits in the back history from `beginDialogueInput`, so the
     /// ← button brings it back — no special resume path needed.
@@ -2401,6 +2433,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openReview() {
         showWindow(&reviewWindow, size: NSSize(width: 520, height: 600), title: AppFlavor.text("\(AppFlavor.appName) · 今日回响", "\(AppFlavor.appName) · Review")) { ReviewView() }
+    }
+
+    /// Not routed through `showWindow` (unlike the other windows above) because
+    /// each open may need to focus a *different* item — the content view has to
+    /// be rebuilt with the new `focusItemID` even when the window already
+    /// exists, same reason `openSettingsPage` rebuilds its content each call.
+    private func openLearning(focusItemID: UUID? = nil) {
+        let size = NSSize(width: 880, height: 620)
+        if learningWindow == nil {
+            let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                             styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                             backing: .buffered, defer: false)
+            w.title = AppFlavor.text("\(AppFlavor.appName) · 学习", "\(AppFlavor.appName) · Learn")
+            w.center()
+            w.isReleasedWhenClosed = false
+            w.contentMinSize = NSSize(width: 640, height: 480)
+            learningWindow = w
+        }
+        learningWindow?.contentViewController = NSHostingController(rootView: LearningView(focusItemID: focusItemID))
+        learningWindow?.setContentSize(size)
+        NSApp.activate(ignoringOtherApps: true)
+        learningWindow?.makeKeyAndOrderFront(nil)
+        keepPanelBehindAppWindow(learningWindow)
+    }
+
+    @objc private func openLearningMenuItem() {
+        openLearning()
     }
 
     @objc private func openAbout() {
