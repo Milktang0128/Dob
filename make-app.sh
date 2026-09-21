@@ -70,8 +70,19 @@ PLIST
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
   codesign_with_timestamp "$APP"
 else
-  # Ad-hoc sign so the bundle has a stable code identity for TCC in local dev.
-  codesign --force --deep --sign - "$APP" 2>/dev/null || true
+  # Local builds: sign with the release Developer ID when it's in the keychain,
+  # so every build shares the release's designated requirement (team ID, not
+  # the binary's cdhash) and TCC grants like Accessibility survive rebuilds and
+  # updates. No secure timestamp: TCC doesn't need one, and local builds stay
+  # offline-safe.
+  LOCAL_IDENTITY="Developer ID Application: Zhi Tang (LB8ZBRDP63)"
+  if security find-identity -v -p codesigning | grep -qF "$LOCAL_IDENTITY"; then
+    codesign --force --deep --options runtime --timestamp=none --sign "$LOCAL_IDENTITY" "$APP"
+  else
+    # Ad-hoc fallback: identity is the cdhash, so each rebuild needs
+    # Accessibility re-granted.
+    codesign --force --deep --sign - "$APP" 2>/dev/null || true
+  fi
 fi
 
 echo "✅ Built $APP"
