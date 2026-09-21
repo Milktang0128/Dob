@@ -1753,30 +1753,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Assembles the wire messages with sliding-window truncation that always
-    /// keeps the system message and the first user payload.
+    /// keeps the system message, the first user payload, the reply to it, and
+    /// the latest question.
     private func conversationMessages(_ state: ConversationState) -> [[String: String]] {
-        let messages: [[String: String]] = [
+        let head: [[String: String]] = [
             ["role": "system", "content": LLMClient.systemContent(state.systemPrompt)],
             ["role": "user", "content": state.frozenFirstUserPayload]
         ]
         // turns[0] (the visible original) is represented by the frozen payload,
-        // so only turns from index 1 onward become additional wire messages.
-        let followUps = Array(state.turns.dropFirst())
-        var middle = followUps.map { turn -> [String: String] in
+        // so only turns from index 1 onward become additional wire messages:
+        // [reply to turn 0, user, assistant, …, latest user].
+        var middle = state.turns.dropFirst().map { turn -> [String: String] in
             ["role": turn.role.rawValue, "content": turn.text]
         }
 
-        // Drop oldest middle turns until under the char budget (system + first
-        // user are immovable).
+        // The budget covers the history only. The frozen payload has its own caps
+        // (selection + ≤12k of page context); counting it here used to evict every
+        // earlier answer on long pages, so the model never saw that the first
+        // question was already answered and kept re-answering it.
+        // Drop whole exchanges starting right after the first reply, so roles keep
+        // alternating and the model always knows what it already said.
         let budget = Settings.conversationCharBudget
-        func estimate() -> Int {
-            messages.reduce(0) { $0 + ($1["content"]?.count ?? 0) } +
-            middle.reduce(0) { $0 + ($1["content"]?.count ?? 0) }
+        func historySize() -> Int { middle.reduce(0) { $0 + ($1["content"]?.count ?? 0) } }
+        while historySize() > budget && middle.count > 3 {
+            middle.removeSubrange(1...2)
         }
-        while estimate() > budget && middle.count > 1 {
-            middle.removeFirst()
-        }
-        return messages + middle
+        return head + middle
     }
 
     private func runConversationStream() {

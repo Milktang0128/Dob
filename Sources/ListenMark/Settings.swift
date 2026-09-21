@@ -237,9 +237,10 @@ enum Settings {
         set { d.set(max(2, min(40, newValue)), forKey: "conversationMaxTurns") }
     }
 
-    /// Rough character budget for the assembled conversation payload. When the
-    /// estimate exceeds this, the oldest middle turns are dropped (sliding
-    /// window) while always keeping system + first user turn.
+    /// Rough character budget for the conversation history (follow-up turns,
+    /// excluding the frozen first payload, which has its own caps). When
+    /// exceeded, the oldest whole exchanges are dropped (sliding window) while
+    /// always keeping the reply to the first turn and the latest question.
     static var conversationCharBudget: Int {
         get { d.object(forKey: "conversationCharBudget") == nil ? 12000 : d.integer(forKey: "conversationCharBudget") }
         set { d.set(max(2000, min(64000, newValue)), forKey: "conversationCharBudget") }
